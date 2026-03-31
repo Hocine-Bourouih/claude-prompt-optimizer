@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Tests pour hooks/prompt_dna.py
-Couvre : détection stack, conventions, cache DNA, scan structure
+Compatible Windows / macOS / Linux
 """
 
 import json
@@ -11,7 +11,6 @@ import time
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 HOOKS_DIR = Path(__file__).parent.parent / "hooks"
 sys.path.insert(0, str(HOOKS_DIR))
@@ -20,9 +19,8 @@ import prompt_dna as dna
 
 
 class TestScanTechStack(unittest.TestCase):
-    """Détection automatique de la stack technique."""
 
-    def _make_project(self, files: dict) -> str:
+    def _make_project(self, files):
         d = tempfile.mkdtemp()
         for rel_path, content in files.items():
             p = Path(d) / rel_path
@@ -78,14 +76,12 @@ class TestScanTechStack(unittest.TestCase):
     def test_handles_malformed_package_json(self):
         d = self._make_project({"package.json": "NOT JSON"})
         stack = dna.scan_tech_stack(d)
-        # Ne doit pas crasher
         self.assertIsInstance(stack, dict)
 
 
 class TestScanConventions(unittest.TestCase):
-    """Détection des conventions de code."""
 
-    def _make_project(self, files: dict) -> str:
+    def _make_project(self, files):
         d = tempfile.mkdtemp()
         for rel_path, content in files.items():
             p = Path(d) / rel_path
@@ -121,7 +117,6 @@ class TestScanConventions(unittest.TestCase):
 
 
 class TestScanProjectStructure(unittest.TestCase):
-    """Détection des dossiers principaux."""
 
     def test_detects_common_dirs(self):
         with tempfile.TemporaryDirectory() as d:
@@ -146,7 +141,6 @@ class TestScanProjectStructure(unittest.TestCase):
 
 
 class TestBuildDNASummary(unittest.TestCase):
-    """Construction du résumé DNA."""
 
     def test_full_stack_summary(self):
         stack = {
@@ -157,7 +151,6 @@ class TestBuildDNASummary(unittest.TestCase):
         conventions = {"linter": "ESLint", "formatter": "Prettier"}
         git = {"branch": "feature/auth"}
         dirs = ["src", "components"]
-
         summary = dna.build_dna_summary(stack, conventions, git, dirs)
         self.assertIn("TypeScript", summary)
         self.assertIn("Next.js", summary)
@@ -182,7 +175,6 @@ class TestBuildDNASummary(unittest.TestCase):
 
 
 class TestDNACache(unittest.TestCase):
-    """Cache DNA : sauvegarde et chargement."""
 
     def test_save_and_load(self):
         with tempfile.TemporaryDirectory() as d:
@@ -198,13 +190,17 @@ class TestDNACache(unittest.TestCase):
             dna.save_dna(data, d)
             cache_path = Path(d) / ".claude/prompt-dna.json"
             old_time = time.time() - 1801
-            os.utime(cache_path, (old_time, old_time))
+            try:
+                os.utime(cache_path, (old_time, old_time))
+            except OSError:
+                self.skipTest("os.utime not supported on this platform")
             result = dna.load_dna(d)
             self.assertIsNone(result)
 
     def test_cache_miss_when_no_file(self):
-        result = dna.load_dna("/nonexistent/path")
-        self.assertIsNone(result)
+        with tempfile.TemporaryDirectory() as d:
+            result = dna.load_dna(d)
+            self.assertIsNone(result)
 
     def test_creates_claude_dir(self):
         with tempfile.TemporaryDirectory() as d:
@@ -213,7 +209,6 @@ class TestDNACache(unittest.TestCase):
 
 
 class TestScanGitContext(unittest.TestCase):
-    """Scan git : ne doit jamais crasher."""
 
     def test_no_crash_outside_git_repo(self):
         with tempfile.TemporaryDirectory() as d:
@@ -221,12 +216,12 @@ class TestScanGitContext(unittest.TestCase):
             self.assertIsInstance(result, dict)
 
     def test_returns_dict(self):
-        result = dna.scan_git_context("/tmp")
-        self.assertIsInstance(result, dict)
+        with tempfile.TemporaryDirectory() as d:
+            result = dna.scan_git_context(d)
+            self.assertIsInstance(result, dict)
 
 
 class TestHookEndToEnd(unittest.TestCase):
-    """Hook complet depuis stdin."""
 
     def _run(self, cwd):
         import subprocess
@@ -252,7 +247,6 @@ class TestHookEndToEnd(unittest.TestCase):
             (Path(d) / "tsconfig.json").write_text("{}", encoding="utf-8")
             result = self._run(d)
             self.assertEqual(result.returncode, 0)
-            # Le DNA est injecté dans stdout pour Claude
             self.assertIn("TypeScript", result.stdout)
 
     def test_uses_cache_on_second_run(self):
@@ -260,10 +254,8 @@ class TestHookEndToEnd(unittest.TestCase):
             pkg = Path(d) / "package.json"
             pkg.write_text(json.dumps({"dependencies": {"next": "^14.0.0"}}), encoding="utf-8")
             (Path(d) / "tsconfig.json").write_text("{}", encoding="utf-8")
-            # Premier run → scan
-            self._run(d)
-            # Deuxième run → cache (le stderr ne doit pas contenir "Scan du projet")
-            result = self._run(d)
+            self._run(d)  # Premier run → crée le cache
+            result = self._run(d)  # Deuxième run → utilise le cache
             self.assertNotIn("Scan du projet", result.stderr)
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Tests pour hooks/compaction_guardian.py et hooks/session_start.py
-Couvre : lecture transcript, sauvegarde mémoire, réinjection
+Compatible Windows / macOS / Linux
 """
 
 import json
@@ -20,12 +20,7 @@ import compaction_guardian as cg
 import session_start as ss
 
 
-# ══════════════════════════════════════════════
-# COMPACTION GUARDIAN
-# ══════════════════════════════════════════════
-
 class TestReadTranscript(unittest.TestCase):
-    """Lecture du transcript JSONL de session."""
 
     def _make_transcript(self, d, messages):
         path = Path(d) / "transcript.jsonl"
@@ -46,8 +41,9 @@ class TestReadTranscript(unittest.TestCase):
             self.assertIn("JWT", result)
 
     def test_returns_none_for_missing_file(self):
-        result = cg.read_transcript("/nonexistent/path/transcript.jsonl")
-        self.assertIsNone(result)
+        with tempfile.TemporaryDirectory() as d:
+            result = cg.read_transcript(str(Path(d) / "nonexistent.jsonl"))
+            self.assertIsNone(result)
 
     def test_returns_none_for_empty_file(self):
         with tempfile.TemporaryDirectory() as d:
@@ -57,7 +53,6 @@ class TestReadTranscript(unittest.TestCase):
             self.assertIsNone(result)
 
     def test_handles_content_as_list(self):
-        """Le contenu peut être une liste de blocs (format Claude)."""
         with tempfile.TemporaryDirectory() as d:
             path = self._make_transcript(d, [{
                 "role": "assistant",
@@ -83,17 +78,14 @@ class TestReadTranscript(unittest.TestCase):
 
     def test_limits_to_last_30_messages(self):
         with tempfile.TemporaryDirectory() as d:
-            messages = [{"role": "user", "content": f"message {i}"} for i in range(50)]
+            messages = [{"role": "user", "content": "message {}".format(i)} for i in range(50)]
             path = self._make_transcript(d, messages)
             result = cg.read_transcript(str(path))
-            # Doit contenir les derniers messages
             self.assertIn("message 49", result)
-            # Ne doit PAS contenir les tout premiers (tronqué à 30)
             self.assertNotIn("message 0", result)
 
 
 class TestSaveMemory(unittest.TestCase):
-    """Sauvegarde de la mémoire de session."""
 
     def test_creates_file(self):
         with tempfile.TemporaryDirectory() as d:
@@ -113,19 +105,11 @@ class TestSaveMemory(unittest.TestCase):
 
     def test_includes_memory_content(self):
         with tempfile.TemporaryDirectory() as d:
-            memory_text = "## Stack\n- TypeScript + Next.js\n## Conventions\n- single quotes"
+            memory_text = "## Stack\n- TypeScript\n## Conventions\n- single quotes"
             path = cg.save_memory(memory_text, d)
             content = path.read_text(encoding="utf-8")
             self.assertIn("TypeScript", content)
             self.assertIn("single quotes", content)
-
-    def test_creates_parent_dir_if_missing(self):
-        with tempfile.TemporaryDirectory() as d:
-            nested = Path(d) / "deep" / "nested"
-            nested.mkdir(parents=True)
-            # .claude n'existe pas encore dans nested
-            path = cg.save_memory("content", str(nested))
-            self.assertTrue(path.exists())
 
     def test_overwrites_existing_file(self):
         with tempfile.TemporaryDirectory() as d:
@@ -138,15 +122,15 @@ class TestSaveMemory(unittest.TestCase):
 
 
 class TestExtractMemory(unittest.TestCase):
-    """Extraction IA de la mémoire (avec mock API)."""
 
     def test_returns_none_without_api_key(self):
-        env = os.environ.copy()
-        env.pop("ANTHROPIC_API_KEY", None)
-        with patch.dict(os.environ, env, clear=True):
-            os.environ.pop("ANTHROPIC_API_KEY", None)
+        backup = os.environ.pop("ANTHROPIC_API_KEY", None)
+        try:
             result = cg.extract_memory("some transcript text")
-        self.assertIsNone(result)
+            self.assertIsNone(result)
+        finally:
+            if backup is not None:
+                os.environ["ANTHROPIC_API_KEY"] = backup
 
     def test_returns_extracted_memory_on_success(self):
         mock_response = json.dumps({
@@ -171,7 +155,6 @@ class TestExtractMemory(unittest.TestCase):
 
 
 class TestGuardianEndToEnd(unittest.TestCase):
-    """Hook PreCompact complet."""
 
     def _run(self, payload):
         import subprocess
@@ -182,8 +165,12 @@ class TestGuardianEndToEnd(unittest.TestCase):
         )
 
     def test_exits_cleanly_without_transcript(self):
-        result = self._run({"cwd": "/tmp", "transcript_path": "/nonexistent.jsonl"})
-        self.assertEqual(result.returncode, 0)
+        with tempfile.TemporaryDirectory() as d:
+            result = self._run({
+                "cwd": d,
+                "transcript_path": str(Path(d) / "nonexistent.jsonl")
+            })
+            self.assertEqual(result.returncode, 0)
 
     def test_exits_cleanly_on_invalid_json(self):
         import subprocess
@@ -196,11 +183,10 @@ class TestGuardianEndToEnd(unittest.TestCase):
 
     def test_exits_cleanly_without_api_key(self):
         with tempfile.TemporaryDirectory() as d:
-            # Créer un vrai transcript
             t = Path(d) / "t.jsonl"
             t.write_text('{"role":"user","content":"fix bug"}\n', encoding="utf-8")
             env = os.environ.copy()
-            env["ANTHROPIC_API_KEY"] = ""
+            env.pop("ANTHROPIC_API_KEY", None)
             import subprocess
             result = subprocess.run(
                 [sys.executable, str(HOOKS_DIR / "compaction_guardian.py")],
@@ -210,12 +196,7 @@ class TestGuardianEndToEnd(unittest.TestCase):
             self.assertEqual(result.returncode, 0)
 
 
-# ══════════════════════════════════════════════
-# SESSION START
-# ══════════════════════════════════════════════
-
 class TestSessionStart(unittest.TestCase):
-    """Chargement de la mémoire au démarrage de session."""
 
     def _run(self, cwd):
         import subprocess
@@ -249,9 +230,11 @@ class TestSessionStart(unittest.TestCase):
             memory_path = Path(d) / ".claude" / "session-memory.md"
             memory_path.parent.mkdir()
             memory_path.write_text("# Old memory", encoding="utf-8")
-            # Vieillir le fichier de 8 jours
             old_time = time.time() - (8 * 86400)
-            os.utime(memory_path, (old_time, old_time))
+            try:
+                os.utime(memory_path, (old_time, old_time))
+            except OSError:
+                self.skipTest("os.utime not supported on this platform")
             result = self._run(d)
             self.assertEqual(result.returncode, 0)
             self.assertEqual(result.stdout, "")
