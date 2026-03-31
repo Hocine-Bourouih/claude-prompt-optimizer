@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Tests pour hooks/compaction_guardian.py et hooks/session_start.py
-Compatible Windows / macOS / Linux
+Tests for hooks/compaction_guardian.py and hooks/session_start.py
+Compatible with Windows / macOS / Linux
 """
 
 import json
@@ -101,7 +101,7 @@ class TestSaveMemory(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = cg.save_memory("some memory", d)
             content = path.read_text(encoding="utf-8")
-            self.assertIn("Sauvegardé le", content)
+            self.assertIn("Saved on", content)
 
     def test_includes_memory_content(self):
         with tempfile.TemporaryDirectory() as d:
@@ -120,6 +120,14 @@ class TestSaveMemory(unittest.TestCase):
             self.assertIn("second version", content)
             self.assertNotIn("first version", content)
 
+    def test_file_permissions_on_unix(self):
+        if os.name == "nt":
+            self.skipTest("File permissions not testable on Windows")
+        with tempfile.TemporaryDirectory() as d:
+            path = cg.save_memory("sensitive memory", d)
+            mode = oct(path.stat().st_mode)[-3:]
+            self.assertEqual(mode, "600")
+
 
 class TestExtractMemory(unittest.TestCase):
 
@@ -132,26 +140,54 @@ class TestExtractMemory(unittest.TestCase):
             if backup is not None:
                 os.environ["ANTHROPIC_API_KEY"] = backup
 
+    def test_returns_none_with_invalid_api_key(self):
+        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "bad-key"}):
+            result = cg.extract_memory("some transcript text")
+        self.assertIsNone(result)
+
     def test_returns_extracted_memory_on_success(self):
         mock_response = json.dumps({
-            "content": [{"text": "## Stack\n- TypeScript + Next.js\n## Décisions\n- Use JWT"}]
+            "content": [{"text": "## Stack\n- TypeScript + Next.js\n## Decisions\n- Use JWT"}]
         }).encode()
         mock_resp = MagicMock()
         mock_resp.read.return_value = mock_response
         mock_resp.__enter__ = lambda s: s
         mock_resp.__exit__ = MagicMock(return_value=False)
 
-        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test"}):
+        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test-key-12345678"}):
             with patch("urllib.request.urlopen", return_value=mock_resp):
                 result = cg.extract_memory("USER: fix bug\nASSISTANT: done")
         self.assertIsNotNone(result)
         self.assertIn("TypeScript", result)
 
     def test_returns_none_on_api_failure(self):
-        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test"}):
+        with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test-key-12345678"}):
             with patch("urllib.request.urlopen", side_effect=OSError("network error")):
                 result = cg.extract_memory("some text")
         self.assertIsNone(result)
+
+
+class TestTranscriptPathValidation(unittest.TestCase):
+
+    def test_allows_path_within_project(self):
+        with tempfile.TemporaryDirectory() as d:
+            result = cg._validate_transcript_path(
+                str(Path(d) / "transcript.jsonl"), d
+            )
+            self.assertIsNotNone(result)
+
+    def test_allows_path_in_claude_dir(self):
+        home = str(Path.home())
+        claude_path = str(Path.home() / ".claude" / "sessions" / "test.jsonl")
+        result = cg._validate_transcript_path(claude_path, home)
+        # Should be allowed since it's in ~/.claude/
+        self.assertIsNotNone(result)
+
+    def test_rejects_arbitrary_system_path(self):
+        with tempfile.TemporaryDirectory() as d:
+            if os.name != "nt":
+                result = cg._validate_transcript_path("/etc/passwd", d)
+                self.assertIsNone(result)
 
 
 class TestGuardianEndToEnd(unittest.TestCase):

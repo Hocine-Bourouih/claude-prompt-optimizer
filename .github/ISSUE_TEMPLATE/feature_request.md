@@ -1,18 +1,18 @@
 ---
-name: ✨ Feature request
-about: Proposer une nouvelle fonctionnalité
+name: Feature request
+about: Propose a new feature
 labels: enhancement
 ---
 
-## Le problème que ça résout
-<!-- Décris le pain point. Ex: "Quand je travaille sur un monorepo, le DNA détecte le mauvais projet" -->
+## Problem It Solves
+<!-- Describe the pain point. E.g. "When working on a monorepo, DNA detects the wrong project" -->
 
-## La solution que tu proposes
-<!-- Ce que tu voudrais voir -->
+## Proposed Solution
+<!-- What you'd like to see -->
 
-## Alternatives considérées
-<!-- D'autres approches que tu as envisagées -->
+## Alternatives Considered
+<!-- Other approaches you've thought about -->
 
-## Es-tu prêt à contribuer cette feature ?
-- [ ] Oui, je peux soumettre une PR
-- [ ] Non, je propose juste l'idée
+## Would You Contribute This Feature?
+- [ ] Yes, I can submit a PR
+- [ ] No, just proposing the idea

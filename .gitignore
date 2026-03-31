@@ -1,4 +1,4 @@
-# Caches générés par le plugin (propres à chaque projet utilisateur)
+# Plugin-generated caches (per-project, user-specific)
 .claude/prompt-dna.json
 .claude/optimizer-stats.json
 .claude/session-memory.md

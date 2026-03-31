@@ -1,35 +1,35 @@
-# Soumission — Claude Code Plugin Marketplace
+# Submission -- Claude Code Plugin Marketplace
 
-## Informations du plugin
+## Plugin Information
 
-**Nom** : `claude-prompt-optimizer`
-**Version** : `1.0.0`
-**Catégorie** : Productivity / Token Optimization
-**Tags** : `prompt-engineering`, `token-optimization`, `memory`, `context`, `dx`
+**Name**: `claude-prompt-optimizer`
+**Version**: `1.1.0`
+**Category**: Productivity / Token Optimization
+**Tags**: `prompt-engineering`, `token-optimization`, `memory`, `context`, `dx`
 
-## Description courte (< 100 caractères)
+## Short Description (< 100 characters)
 
 ```
-Optimise tes prompts automatiquement. Préserve ta mémoire de session.
+Automatically optimizes your prompts. Preserves your session memory.
 ```
 
-## Description longue
+## Long Description
 
-Claude Prompt Optimizer est un plugin open-source qui améliore chaque interaction avec Claude Code sur trois axes :
+Claude Prompt Optimizer is an open-source plugin that improves every Claude Code interaction on three axes:
 
-**1. Optimisation de prompt** — Intercepte tes prompts avant envoi, propose une version optimisée selon les best practices Anthropic (XML tags, contexte précis, format de sortie), et te demande confirmation. Compatible avec le contexte de ton projet grâce au Prompt DNA.
+**1. Prompt Optimization** -- Intercepts your prompts before sending, proposes an optimized version following Anthropic best practices (XML tags, precise context, output format), and asks for confirmation. Compatible with your project context via Prompt DNA.
 
-**2. Prompt DNA** — Scanne ton projet au démarrage (stack technique, frameworks, conventions ESLint/Prettier, CLAUDE.md, branche git) et personnalise chaque optimisation avec le vrai contexte de ton codebase.
+**2. Prompt DNA** -- Scans your project at startup (tech stack, frameworks, ESLint/Prettier conventions, CLAUDE.md, git branch) and personalizes each optimization with real codebase context.
 
-**3. Anti-Compaction Guardian** — Résout le pain point #1 de la communauté Claude Code : la compaction qui efface tout. Sauvegarde automatiquement les décisions importantes avant chaque compaction et les restaure à la session suivante.
+**3. Anti-Compaction Guardian** -- Solves the #1 pain point of the Claude Code community: compaction that erases everything. Automatically saves important decisions before each compaction and restores them at the next session.
 
-## Hooks utilisés
+## Hooks Used
 
-- `SessionStart` — scan DNA + restauration mémoire
-- `UserPromptSubmit` — optimisation + confirmation
-- `PreCompact` — sauvegarde mémoire de session
+- `SessionStart` -- DNA scan + memory restoration
+- `UserPromptSubmit` -- optimization + confirmation
+- `PreCompact` -- session memory save
 
-## Prérequis
+## Prerequisites
 
 - Claude Code v2.0+
 - Python 3.8+
@@ -38,29 +38,30 @@ Claude Prompt Optimizer est un plugin open-source qui améliore chaque interacti
 ## Installation
 
 ```bash
-git clone https://github.com/ton-pseudo/claude-prompt-optimizer
+git clone https://github.com/Hocine-Bourouih/claude-prompt-optimizer
 cd claude-prompt-optimizer && ./install.sh
 ```
 
-## Liens
+## Links
 
-- **GitHub** : https://github.com/ton-pseudo/claude-prompt-optimizer
-- **License** : MIT
-- **Tests** : 93 tests, 100% passing
+- **GitHub**: https://github.com/Hocine-Bourouih/claude-prompt-optimizer
+- **License**: MIT
+- **Tests**: 92 tests, 100% passing
 
 ## Screenshots / Demo
 
-[Ajouter GIF ou screenshot du terminal après publication]
+[Add terminal GIF or screenshot after publication]
 
-## Checklist soumission marketplace
+## Marketplace Submission Checklist
 
-- [x] `plugin.json` valide avec name, version, description
-- [x] `hooks.json` avec événements déclarés
-- [x] `README.md` avec instructions d'installation claires
+- [x] Valid `plugin.json` with name, version, description
+- [x] `hooks.json` with declared events
+- [x] `README.md` with clear installation instructions
 - [x] `LICENSE` MIT
-- [x] Tests automatisés (93 tests, CI GitHub Actions)
-- [x] `.gitignore` — aucun fichier sensible commité
-- [x] Pas de dépendances externes (stdlib Python uniquement)
-- [x] Fallback silencieux si API indisponible
-- [x] Compatible Python 3.8+ (pas de syntax Python 3.10+)
-- [x] Compatible macOS / Linux / Windows
+- [x] Automated tests (92 tests, GitHub Actions CI)
+- [x] `.gitignore` -- no sensitive files committed
+- [x] No external dependencies (Python stdlib only)
+- [x] Silent fallback if API unavailable
+- [x] Compatible with Python 3.8+ (no Python 3.10+ syntax)
+- [x] Compatible with macOS / Linux / Windows
+- [x] Security hardened (path validation, input limits, file permissions)

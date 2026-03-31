@@ -28,7 +28,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Verifier la syntaxe des hooks
+      - name: Validate hook syntax
         run: |
           python -m py_compile hooks/optimize_prompt.py
           python -m py_compile hooks/prompt_dna.py
@@ -36,9 +36,9 @@ jobs:
           python -m py_compile hooks/session_start.py
           python -m py_compile hooks/show_stats.py
 
-      - name: Lancer les tests
+      - name: Run tests
         run: python tests/run_tests.py
 
-      - name: Verifier install.sh (Linux/macOS)
+      - name: Validate install.sh (Linux/macOS)
         if: runner.os != 'Windows'
         run: bash -n install.sh

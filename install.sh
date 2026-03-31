@@ -1,34 +1,37 @@
 #!/usr/bin/env bash
-# install.sh — Claude Prompt Optimizer
+# install.sh -- Claude Prompt Optimizer
 set -e
 
 PLUGIN_DIR="$HOME/.claude/plugins/claude-prompt-optimizer"
 SETTINGS="$HOME/.claude/settings.json"
 
 echo ""
-echo "⚡ Installation de claude-prompt-optimizer..."
+echo "  Installing claude-prompt-optimizer..."
 echo ""
 
-# 1. Copier le plugin dans ~/.claude/plugins/
+# 1. Copy plugin to ~/.claude/plugins/
 mkdir -p "$HOME/.claude/plugins"
 cp -r "$(dirname "$0")" "$PLUGIN_DIR"
 chmod +x "$PLUGIN_DIR/hooks/optimize_prompt.py"
+chmod +x "$PLUGIN_DIR/hooks/prompt_dna.py"
+chmod +x "$PLUGIN_DIR/hooks/compaction_guardian.py"
+chmod +x "$PLUGIN_DIR/hooks/session_start.py"
+chmod +x "$PLUGIN_DIR/hooks/show_stats.py"
 
-# 2. Vérifier que ANTHROPIC_API_KEY est définie
+# 2. Check for ANTHROPIC_API_KEY
 if [ -z "$ANTHROPIC_API_KEY" ]; then
-  echo "⚠️  ANTHROPIC_API_KEY non détectée."
-  echo "   Ajoute-la dans ton shell : export ANTHROPIC_API_KEY=sk-ant-..."
-  echo "   Le plugin nécessite cette clé pour optimiser tes prompts."
+  echo "  [!] ANTHROPIC_API_KEY not detected."
+  echo "      Add it to your shell: export ANTHROPIC_API_KEY=sk-ant-..."
+  echo "      The plugin needs this key to optimize your prompts."
   echo ""
 fi
 
-# 3. Enregistrer le hook dans ~/.claude/settings.json
+# 3. Register ALL hooks in ~/.claude/settings.json
 if [ ! -f "$SETTINGS" ]; then
   echo '{}' > "$SETTINGS"
 fi
 
-# Utiliser Python pour modifier le JSON proprement
-python3 - <<PYEOF
+python3 - <<'PYEOF'
 import json, os
 
 settings_path = os.path.expanduser("~/.claude/settings.json")
@@ -37,32 +40,53 @@ plugin_root = os.path.expanduser("~/.claude/plugins/claude-prompt-optimizer")
 with open(settings_path) as f:
     settings = json.load(f)
 
-hook_command = f"python3 {plugin_root}/hooks/optimize_prompt.py"
-hook_entry = {"type": "command", "command": hook_command}
-hook_block = {"hooks": [hook_entry]}
+hooks_config = settings.setdefault("hooks", {})
 
-hooks = settings.setdefault("hooks", {})
-submit_hooks = hooks.setdefault("UserPromptSubmit", [])
+# Define all hooks to register
+hook_definitions = {
+    "UserPromptSubmit": [
+        "python3 {}/hooks/optimize_prompt.py".format(plugin_root),
+    ],
+    "SessionStart": [
+        "python3 {}/hooks/prompt_dna.py".format(plugin_root),
+        "python3 {}/hooks/session_start.py".format(plugin_root),
+    ],
+    "PreCompact": [
+        "python3 {}/hooks/compaction_guardian.py".format(plugin_root),
+    ],
+}
 
-# Éviter les doublons
-already_registered = any(
-    h.get("hooks", [{}])[0].get("command", "") == hook_command
-    for h in submit_hooks
-    if h.get("hooks")
-)
+changed = False
 
-if not already_registered:
-    submit_hooks.append(hook_block)
+for event_name, commands in hook_definitions.items():
+    event_hooks = hooks_config.setdefault(event_name, [])
+    for cmd in commands:
+        hook_entry = {"type": "command", "command": cmd}
+        hook_block = {"hooks": [hook_entry]}
+
+        # Check for duplicates
+        already = any(
+            cmd in str(h)
+            for h in event_hooks
+        )
+        if not already:
+            event_hooks.append(hook_block)
+            changed = True
+
+if changed:
     with open(settings_path, "w") as f:
         json.dump(settings, f, indent=2)
-    print("✅ Hook enregistré dans ~/.claude/settings.json")
+    print("  [ok] All hooks registered in ~/.claude/settings.json")
+    print("       - UserPromptSubmit (prompt optimization)")
+    print("       - SessionStart (DNA scan + memory restore)")
+    print("       - PreCompact (compaction guardian)")
 else:
-    print("ℹ️  Hook déjà enregistré, rien à faire.")
+    print("  Hooks already registered, nothing to do.")
 PYEOF
 
 echo ""
-echo "✅ Installation terminée !"
+echo "  Installation complete!"
 echo ""
-echo "   Redémarre Claude Code puis tape un prompt pour voir la magie."
-echo "   Pour bypasser l'optimisation : commence par /, *, # ou !"
+echo "  Restart Claude Code and type a prompt to see the magic."
+echo "  To bypass optimization: start with /, *, # or !"
 echo ""

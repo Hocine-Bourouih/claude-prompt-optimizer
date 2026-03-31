@@ -1,26 +1,26 @@
 ---
 name: optimizer
-description: Commandes du Prompt Optimizer. Usage : /optimizer stats | reset | config
+description: Prompt Optimizer commands. Usage: /optimizer stats | reset | config
 ---
 
-# Prompt Optimizer — Commandes disponibles
+# Prompt Optimizer -- Available Commands
 
 ## /optimizer stats
-Affiche les statistiques de tokens économisés depuis l'installation.
+Display token savings statistics since installation.
 
 ```bash
 python3 ${CLAUDE_PLUGIN_ROOT}/hooks/show_stats.py
 ```
 
 ## /optimizer reset
-Remet les statistiques à zéro.
+Reset all statistics to zero.
 
 ```bash
-rm -f .claude/optimizer-stats.json && echo "✅ Stats réinitialisées."
+rm -f .claude/optimizer-stats.json && echo "Stats reset."
 ```
 
 ## /optimizer config
-Ouvre ou crée le fichier de config du projet.
+View or create the project configuration file.
 
 ```bash
 test -f .claude/prompt-optimizer.json \
@@ -30,7 +30,7 @@ test -f .claude/prompt-optimizer.json \
 ```
 
 ## /optimizer off
-Désactive le plugin pour ce projet (sans désinstaller).
+Disable the plugin for this project (without uninstalling).
 
 ```bash
 python3 -c "
@@ -40,12 +40,12 @@ cfg = json.loads(p.read_text()) if p.exists() else {}
 cfg['enabled'] = False
 p.parent.mkdir(exist_ok=True)
 p.write_text(json.dumps(cfg, indent=2))
-print('⏸️  Plugin désactivé pour ce projet.')
+print('Plugin disabled for this project.')
 "
 ```
 
 ## /optimizer on
-Réactive le plugin.
+Re-enable the plugin.
 
 ```bash
 python3 -c "
@@ -55,6 +55,6 @@ cfg = json.loads(p.read_text()) if p.exists() else {}
 cfg['enabled'] = True
 p.parent.mkdir(exist_ok=True)
 p.write_text(json.dumps(cfg, indent=2))
-print('▶️  Plugin réactivé.')
+print('Plugin re-enabled.')
 "
 ```

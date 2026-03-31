@@ -1,33 +1,33 @@
 ---
-name: 🐛 Bug report
-about: Quelque chose ne fonctionne pas
+name: Bug report
+about: Something isn't working
 labels: bug
 ---
 
-## Description du bug
-<!-- Explique clairement ce qui se passe -->
+## Bug Description
+<!-- Clearly explain what's happening -->
 
-## Comment reproduire
+## Steps to Reproduce
 
-1. Prompt envoyé : `...`
-2. Commande lancée : `...`
-3. Ce qui s'est passé : `...`
+1. Prompt sent: `...`
+2. Command run: `...`
+3. What happened: `...`
 
-## Comportement attendu
-<!-- Ce qui devrait se passer -->
+## Expected Behavior
+<!-- What should happen -->
 
-## Environnement
+## Environment
 
-- OS : <!-- macOS / Linux / Windows -->
-- Python : <!-- python3 --version -->
-- Claude Code : <!-- claude --version -->
-- Plugin version : <!-- git log --oneline -1 -->
+- OS: <!-- macOS / Linux / Windows -->
+- Python: <!-- python3 --version -->
+- Claude Code: <!-- claude --version -->
+- Plugin version: <!-- git log --oneline -1 -->
 
 ## Logs / Output
 
 ```
-# Coller ici le contenu de stderr ou l'erreur
+# Paste stderr content or error here
 ```
 
-## Contexte additionnel
+## Additional Context
 <!-- Screenshots, config, etc. -->

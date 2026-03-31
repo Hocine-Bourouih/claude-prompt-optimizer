@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Tests pour hooks/optimize_prompt.py
-Couvre : config, bypass, stats, API mock, UI logic
-Compatible Windows / macOS / Linux
+Tests for hooks/optimize_prompt.py
+Covers: config, bypass, stats, API mock, UI logic, security
+Compatible with Windows / macOS / Linux
 """
 
 import json
@@ -18,9 +18,6 @@ HOOKS_DIR = Path(__file__).parent.parent / "hooks"
 sys.path.insert(0, str(HOOKS_DIR))
 
 import optimize_prompt as op
-
-# Dossier temp portable (existe sur tous les OS)
-TMP = tempfile.gettempdir()
 
 
 class TestLoadConfig(unittest.TestCase):
@@ -53,6 +50,17 @@ class TestLoadConfig(unittest.TestCase):
             (claude_dir / "prompt-optimizer.json").write_text("NOT_JSON", encoding="utf-8")
             cfg = op.load_config(d)
             self.assertEqual(cfg, op.DEFAULT_CONFIG)
+
+    def test_rejects_unknown_config_keys(self):
+        with tempfile.TemporaryDirectory() as d:
+            claude_dir = Path(d) / ".claude"
+            claude_dir.mkdir()
+            (claude_dir / "prompt-optimizer.json").write_text(
+                json.dumps({"enabled": True, "malicious_key": "evil_value"}),
+                encoding="utf-8",
+            )
+            cfg = op.load_config(d)
+            self.assertNotIn("malicious_key", cfg)
 
 
 class TestBypassLogic(unittest.TestCase):
@@ -153,9 +161,9 @@ class TestStats(unittest.TestCase):
 
     def test_accumulation(self):
         with tempfile.TemporaryDirectory() as d:
-            op.record_stat(d, True,  100, 60)
-            op.record_stat(d, True,  200, 140)
-            op.record_stat(d, False, 50,  50)
+            op.record_stat(d, True, 100, 60)
+            op.record_stat(d, True, 200, 140)
+            op.record_stat(d, False, 50, 50)
             s = op.load_stats(d)
             self.assertEqual(s["total_prompts"], 3)
             self.assertEqual(s["optimized"], 2)
@@ -247,8 +255,17 @@ class TestProjectDNA(unittest.TestCase):
     def test_system_prompt_without_dna(self):
         with tempfile.TemporaryDirectory() as d:
             prompt = op.get_system_prompt(d)
-            self.assertIn("prompt engineering", prompt)
-            self.assertNotIn("Personnalisation", prompt)
+            self.assertIn("prompt engineer", prompt)
+            self.assertNotIn("personalization", prompt.lower())
+
+    def test_dna_summary_truncated(self):
+        with tempfile.TemporaryDirectory() as d:
+            long_summary = "A" * 1000
+            self._write_dna(d, long_summary)
+            result = op.load_project_dna(d)
+            # Summary is truncated to 500 chars + wrapper text
+            self.assertLess(len(result), 700)
+            self.assertNotIn("A" * 600, result)
 
 
 class TestAPICall(unittest.TestCase):
@@ -263,6 +280,12 @@ class TestAPICall(unittest.TestCase):
                 if env_backup is not None:
                     os.environ["ANTHROPIC_API_KEY"] = env_backup
 
+    def test_returns_none_on_invalid_api_key_format(self):
+        with tempfile.TemporaryDirectory() as d:
+            with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "bad-key-format"}):
+                result = op.call_api("fix bug", d, op.DEFAULT_CONFIG["model"], 5)
+        self.assertIsNone(result)
+
     def test_returns_optimized_text_on_success(self):
         mock_response = json.dumps({
             "content": [{"text": "Optimized prompt here"}]
@@ -273,7 +296,7 @@ class TestAPICall(unittest.TestCase):
         mock_resp.__exit__ = MagicMock(return_value=False)
 
         with tempfile.TemporaryDirectory() as d:
-            with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test"}):
+            with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test-key-12345678"}):
                 with patch("urllib.request.urlopen", return_value=mock_resp):
                     result = op.call_api("fix bug", d, op.DEFAULT_CONFIG["model"], 5)
         self.assertEqual(result, "Optimized prompt here")
@@ -281,14 +304,14 @@ class TestAPICall(unittest.TestCase):
     def test_returns_none_on_timeout(self):
         import socket
         with tempfile.TemporaryDirectory() as d:
-            with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test"}):
+            with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test-key-12345678"}):
                 with patch("urllib.request.urlopen", side_effect=socket.timeout("timed out")):
                     result = op.call_api("fix bug", d, op.DEFAULT_CONFIG["model"], 1)
         self.assertIsNone(result)
 
     def test_returns_none_on_network_error(self):
         with tempfile.TemporaryDirectory() as d:
-            with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test"}):
+            with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test-key-12345678"}):
                 with patch("urllib.request.urlopen", side_effect=OSError("network down")):
                     result = op.call_api("fix bug", d, op.DEFAULT_CONFIG["model"], 5)
         self.assertIsNone(result)
@@ -297,7 +320,7 @@ class TestAPICall(unittest.TestCase):
         import urllib.error
         http_err = urllib.error.HTTPError(None, 429, "Too Many Requests", {}, None)
         with tempfile.TemporaryDirectory() as d:
-            with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test"}):
+            with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test-key-12345678"}):
                 with patch("urllib.request.urlopen", side_effect=http_err):
                     result = op.call_api("fix bug", d, op.DEFAULT_CONFIG["model"], 5)
         self.assertIsNone(result)
@@ -306,7 +329,7 @@ class TestAPICall(unittest.TestCase):
         import urllib.error
         http_err = urllib.error.HTTPError(None, 401, "Unauthorized", {}, None)
         with tempfile.TemporaryDirectory() as d:
-            with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-wrong"}):
+            with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test-key-12345678"}):
                 with patch("urllib.request.urlopen", side_effect=http_err):
                     result = op.call_api("fix bug", d, op.DEFAULT_CONFIG["model"], 5)
         self.assertIsNone(result)
@@ -321,7 +344,7 @@ class TestAPICall(unittest.TestCase):
         mock_resp.__exit__ = MagicMock(return_value=False)
 
         with tempfile.TemporaryDirectory() as d:
-            with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test"}):
+            with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test-key-12345678"}):
                 with patch("urllib.request.urlopen", return_value=mock_resp):
                     result = op.call_api("fix bug", d, op.DEFAULT_CONFIG["model"], 5)
         self.assertEqual(result, "Cleaned up prompt")
@@ -361,12 +384,50 @@ class TestAskChoice(unittest.TestCase):
             self.assertEqual(op.ask_choice(False), "skip")
 
 
+class TestSecurity(unittest.TestCase):
+
+    def test_validate_cwd_rejects_nonexistent(self):
+        result = op._validate_cwd("/nonexistent/path/that/doesnt/exist")
+        self.assertIsNone(result)
+
+    def test_validate_cwd_accepts_real_dir(self):
+        with tempfile.TemporaryDirectory() as d:
+            result = op._validate_cwd(d)
+            self.assertIsNotNone(result)
+
+    def test_safe_resolve_path_prevents_traversal(self):
+        with tempfile.TemporaryDirectory() as d:
+            result = op._safe_resolve_path(d, "../../etc/passwd")
+            self.assertIsNone(result)
+
+    def test_safe_resolve_path_allows_normal_paths(self):
+        with tempfile.TemporaryDirectory() as d:
+            result = op._safe_resolve_path(d, ".claude/config.json")
+            self.assertIsNotNone(result)
+
+    def test_api_key_validation(self):
+        self.assertFalse(op._validate_api_key(""))
+        self.assertFalse(op._validate_api_key(None))
+        self.assertFalse(op._validate_api_key("bad-key"))
+        self.assertFalse(op._validate_api_key("sk-ant-short"))
+        self.assertTrue(op._validate_api_key("sk-ant-valid-key-1234567890"))
+
+    def test_write_file_secure_creates_with_permissions(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "test-secure.json"
+            op._write_file_secure(path, '{"test": true}')
+            self.assertTrue(path.exists())
+            # On Unix, check permissions
+            if os.name != "nt":
+                mode = oct(path.stat().st_mode)[-3:]
+                self.assertEqual(mode, "600")
+
+
 class TestEndToEnd(unittest.TestCase):
 
     def _run_hook(self, prompt_text, extra_env=None, cwd=None):
         import subprocess
         env = os.environ.copy()
-        # Supprimer la clé API proprement pour tester sans API
         if extra_env:
             for k, v in extra_env.items():
                 if v == "":
@@ -395,7 +456,7 @@ class TestEndToEnd(unittest.TestCase):
         original = "Debug the login bug in auth.py checking JWT validation"
         mock_response = json.dumps({"content": [{"text": original}]}).encode()
         with tempfile.TemporaryDirectory() as d:
-            with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test"}):
+            with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-ant-test-key-12345678"}):
                 mock_resp = MagicMock()
                 mock_resp.read.return_value = mock_response
                 mock_resp.__enter__ = lambda s: s
