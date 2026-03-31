@@ -1,0 +1,9 @@
+{
+  "name": "claude-prompt-optimizer",
+  "version": "1.0.0",
+  "description": "Optimise tes prompts avant envoi : meilleure qualité, moins de tokens brûlés.",
+  "author": "open-source",
+  "license": "MIT",
+  "hooks": "hooks.json",
+  "skills": ["skills/prompt-optimizer"]
+}

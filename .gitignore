@@ -1,0 +1,20 @@
+# Caches générés par le plugin (propres à chaque projet utilisateur)
+.claude/prompt-dna.json
+.claude/optimizer-stats.json
+.claude/session-memory.md
+.claude/logs/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/
+.idea/
+*.swp
