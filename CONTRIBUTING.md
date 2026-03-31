@@ -1,60 +1,62 @@
-# Contribuer à Claude Prompt Optimizer
+# Contributing to Claude Prompt Optimizer
 
-Merci de l'intérêt ! Ce guide explique comment contribuer efficacement.
-
----
-
-## Avant de commencer
-
-- **Bug ?** → Ouvre une issue avec le template `bug_report`
-- **Nouvelle feature ?** → Ouvre une issue `feature_request` d'abord pour en discuter
-- **Fix rapide (typo, doc) ?** → PR directement, pas besoin d'issue
+Thanks for your interest! This guide explains how to contribute effectively.
 
 ---
 
-## Setup local
+## Before You Start
+
+- **Bug?** -> Open an issue with the `bug_report` template
+- **New feature?** -> Open a `feature_request` issue first to discuss
+- **Quick fix (typo, docs)?** -> PR directly, no issue needed
+
+---
+
+## Local Setup
 
 ```bash
-git clone https://github.com/ton-pseudo/claude-prompt-optimizer
+git clone https://github.com/Hocine-Bourouih/claude-prompt-optimizer
 cd claude-prompt-optimizer
 
-# Vérifier que Python 3.8+ est dispo
+# Verify Python 3.8+ is available
 python3 --version
 
-# Lancer les tests pour confirmer que tout est OK
+# Run tests to confirm everything works
 python3 tests/run_tests.py
 ```
 
-Aucune dépendance externe — la stdlib Python suffit.
+No external dependencies -- Python stdlib only.
 
 ---
 
-## Règles de contribution
+## Contribution Rules
 
 ### Code
 
-- **Compatible Python 3.8+** — pas de `str | None`, pas de `match/case`
-- **Pas de dépendances externes** — uniquement la stdlib (`json`, `pathlib`, `urllib`, etc.)
-- **Chaque nouvelle fonction doit avoir un test**
-- **Les hooks ne doivent jamais bloquer le workflow** — toujours `sys.exit(0)` en cas d'erreur, jamais de crash
+- **Compatible with Python 3.8+** -- no `str | None`, no `match/case`
+- **No external dependencies** -- only stdlib (`json`, `pathlib`, `urllib`, etc.)
+- **Every new function must have a test**
+- **Hooks must never block the workflow** -- always `sys.exit(0)` on error, never crash
+- **Validate all external input** -- paths, JSON data, API responses
+- **Use `_write_file_secure()`** for writing sensitive files (stats, memory, config)
 
 ### Tests
 
 ```bash
-# Lancer toute la suite avant chaque PR
+# Run the full suite before every PR
 python3 tests/run_tests.py
 
-# Tous les tests doivent passer — aucune exception
+# All tests must pass -- no exceptions
 ```
 
-Ajoute tes tests dans le fichier correspondant :
-- `tests/test_optimize_prompt.py` → logique d'optimisation, config, stats, API
-- `tests/test_prompt_dna.py` → scan projet, cache DNA
-- `tests/test_guardian_and_session.py` → compaction, mémoire de session
+Add your tests to the corresponding file:
+- `tests/test_optimize_prompt.py` -- optimization logic, config, stats, API
+- `tests/test_prompt_dna.py` -- project scan, DNA cache
+- `tests/test_guardian_and_session.py` -- compaction, session memory
 
 ### Commits
 
-Format : `type: description courte`
+Format: `type: short description`
 
 ```
 feat: add template detection for debug prompts
@@ -64,55 +66,55 @@ docs: update config options in README
 refactor: extract token counting to shared util
 ```
 
-Types : `feat`, `fix`, `test`, `docs`, `refactor`, `chore`
+Types: `feat`, `fix`, `test`, `docs`, `refactor`, `chore`
 
 ---
 
-## Soumettre une PR
+## Submitting a PR
 
-1. Fork le repo
-2. Crée une branche : `git checkout -b feat/mon-feature`
+1. Fork the repo
+2. Create a branch: `git checkout -b feat/my-feature`
 3. Code + tests
-4. `python3 tests/run_tests.py` → tout doit passer
-5. PR vers `main` avec une description claire
+4. `python3 tests/run_tests.py` -- everything must pass
+5. PR to `main` with a clear description
 
-### Template de PR
+### PR Template
 
 ```
-## Ce que ça fait
-[Description en 2-3 lignes]
+## What it does
+[2-3 line description]
 
-## Pourquoi
-[Quel problème ça résout]
+## Why
+[What problem it solves]
 
-## Tests ajoutés
-- [ ] Tests unitaires pour les nouvelles fonctions
-- [ ] Tests end-to-end si hook modifié
-- [ ] Tous les tests passent (`python3 tests/run_tests.py`)
+## Tests added
+- [ ] Unit tests for new functions
+- [ ] End-to-end tests if a hook was modified
+- [ ] All tests pass (`python3 tests/run_tests.py`)
 
-## Impact utilisateur
-[Ce que l'utilisateur voit de différent]
+## User impact
+[What the user sees differently]
 ```
 
 ---
 
-## Idées de contributions
+## Contribution Ideas
 
-Ces issues sont marquées `good first issue` :
+These issues are marked `good first issue`:
 
-- **Templates par type de tâche** — détecter "fix", "add", "refactor", "test" et appliquer le bon template d'optimisation
-- **Mode `--explain`** — afficher quelle règle a transformé le prompt
-- **Support multilingue** — system prompt en anglais/espagnol/allemand selon la locale
-- **Export stats CSV** — `/optimizer export` pour analyser ses patterns
+- **Templates by task type** -- detect "fix", "add", "refactor", "test" and apply the right optimization template
+- **`--explain` mode** -- show which rule transformed the prompt
+- **Multilingual support** -- system prompt in English/Spanish/German based on locale
+- **CSV stats export** -- `/optimizer export` to analyze patterns
 
-Issues plus avancées (`help wanted`) :
+More advanced issues (`help wanted`):
 
-- **Détection Vue.js / Svelte / Angular** dans `prompt_dna.py`
-- **Support monorepo** — détecter le sous-projet actif selon le `cwd`
-- **Tests sur Windows** — vérifier les chemins `pathlib` sur Git Bash
+- **Vue.js / Svelte / Angular detection** in `prompt_dna.py`
+- **Monorepo support** -- detect the active sub-project based on `cwd`
+- **Windows testing** -- verify `pathlib` paths on Git Bash
 
 ---
 
-## Questions ?
+## Questions?
 
-Ouvre une issue avec le label `question`. On répond sous 48h.
+Open an issue with the `question` label. We respond within 48h.

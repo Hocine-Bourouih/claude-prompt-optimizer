@@ -1,153 +1,154 @@
 <div align="center">
 
-# ⚡ Claude Prompt Optimizer
+# Claude Prompt Optimizer
 
-**Écris en langage naturel. On s'occupe du reste.**
+**Write naturally. We handle the rest.**
 
-[![Tests](https://img.shields.io/badge/tests-93%20passed-brightgreen?style=flat-square)](tests/)
+[![Tests](https://github.com/Hocine-Bourouih/claude-prompt-optimizer/actions/workflows/tests.yml/badge.svg)](https://github.com/Hocine-Bourouih/claude-prompt-optimizer/actions)
 [![Python](https://img.shields.io/badge/python-3.8%2B-blue?style=flat-square)](https://python.org)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-orange?style=flat-square)](https://code.claude.com)
 [![License](https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square)](LICENSE)
 
-*Le seul plugin Claude Code qui optimise tes prompts ET préserve ta mémoire de session.*
+*The only Claude Code plugin that optimizes your prompts AND preserves your session memory.*
 
-[Installation](#installation) · [Fonctionnalités](#fonctionnalités) · [Configuration](#configuration) · [Contribuer](#contribuer)
+[Installation](#installation) · [Features](#features) · [Configuration](#configuration) · [Contributing](#contributing)
 
 </div>
 
 ---
 
-## Le problème
+## The Problem
 
-Tu paies $20–$200/mois pour Claude Code. Et pourtant :
+You're paying $20-$200/month for Claude Code. And yet:
 
-- **Tes prompts vagues** forcent Claude à deviner → plusieurs allers-retours → tokens brûlés
-- **La compaction automatique** efface tout à mi-session → tu dois tout réexpliquer
-- **Aucune visibilité** sur ce que tu consommes → quota épuisé sans le voir venir
-- **Claude ne connaît pas ton projet** → réponses génériques au lieu de spécifiques
+- **Vague prompts** force Claude to guess -> multiple round-trips -> burned tokens
+- **Auto-compaction** erases everything mid-session -> you have to re-explain your entire project
+- **Zero visibility** on what you consume -> quota exhausted without warning
+- **Claude doesn't know your project** -> generic answers instead of specific ones
 
 > *"Claude Code has better quality but hits usage limits too quickly to be a daily driver."*
-> — Reddit r/ClaudeCode, consensus mars 2026
+> -- Reddit r/ClaudeCode, consensus March 2026
 
-**Ce plugin résout tout ça. En une commande.**
-
----
-
-## Ce que ça fait
-
-### ⚡ Optimisation de prompt
-
-Tu écris naturellement. Le plugin propose une version optimisée et te demande si tu veux l'utiliser.
-
-```
-Tu tapes :   "fix the login bug"
-
-┌──────────────────────────────────────────────────────────────┐
-│  ⚡ PROMPT OPTIMIZER                                         │
-│                                                              │
-│  ● Original  : fix the login bug                             │
-│  ● Optimisé  : Debug login authentication bug. Trace through │
-│                JWT validation, session handling in /src/auth/ │
-│                Output: root cause + fix. Stack: Next.js 14.  │
-│                                                              │
-│  📊 4 → 31 tokens  (+contexte enrichi)                       │
-│                                                              │
-│  [↵ Entrée] Utiliser  [s] Garder  [e] Éditer  →             │
-└──────────────────────────────────────────────────────────────┘
-```
-
-Le prompt optimisé mentionne automatiquement Next.js 14, TypeScript, et `/src/auth/` — parce que le plugin **connaît ton projet**.
+**This plugin fixes all of that. In one command.**
 
 ---
 
-### 🧬 Prompt DNA (intelligent par projet)
+## Features
 
-Au démarrage, le plugin scanne ton projet silencieusement :
+### Prompt Optimization
 
-| Détecté | Utilisé pour |
+You write naturally. The plugin proposes an optimized version and asks if you want to use it.
+
+```
+You type:   "fix the login bug"
+
+--------------------------------------------------------------
+  PROMPT OPTIMIZER
+--------------------------------------------------------------
+
+  Original  : fix the login bug
+  Optimized : Debug login authentication bug. Trace through
+              JWT validation, session handling in /src/auth/.
+              Output: root cause + fix. Stack: Next.js 14.
+
+  4 -> 31 tokens  (+enriched context)
+
+  [Enter] Use  [s] Skip  [e] Edit  ->
+--------------------------------------------------------------
+```
+
+The optimized prompt automatically mentions Next.js 14, TypeScript, and `/src/auth/` -- because the plugin **knows your project**.
+
+---
+
+### Prompt DNA (Project-Aware Intelligence)
+
+At startup, the plugin silently scans your project:
+
+| Detected | Used For |
 |---|---|
-| `package.json` → Next.js 14, Tailwind | Préciser la stack |
-| `tsconfig.json` | Mentionner TypeScript strict |
-| `.eslintrc`, `.prettierrc` | Ajouter les contraintes de style |
-| `CLAUDE.md` | Respecter tes conventions |
-| `git branch` + fichiers modifiés | Contextualiser la tâche |
+| `package.json` -> Next.js 14, Tailwind | Specify the stack |
+| `tsconfig.json` | Mention TypeScript strict |
+| `.eslintrc`, `.prettierrc` | Add style constraints |
+| `CLAUDE.md` | Respect your conventions |
+| `git branch` + modified files | Contextualize the task |
 
-Chaque prompt est **personnalisé pour ton codebase**, pas pour un projet imaginaire.
-
----
-
-### 🛡️ Anti-Compaction Guardian
-
-La compaction automatique efface tout. C'est le pain point #1 de la communauté Claude Code.
-
-Le Guardian intercepte le hook `PreCompact`, extrait les décisions importantes, et les sauvegarde avant que Claude oublie.
-
-```
-🛡️  Anti-Compaction Guardian activé...
-   📖 Analyse de la session en cours...
-   💾 4 sections sauvegardées dans .claude/session-memory.md
-   ✅ Contexte préservé !
-```
-
-À la session suivante, la mémoire est restaurée automatiquement. **Plus besoin de tout réexpliquer.**
+Every prompt is **personalized for your codebase**, not for an imaginary project.
 
 ---
 
-### 📊 Stats tokens
+### Anti-Compaction Guardian
+
+Auto-compaction erases everything. It's the #1 pain point of the Claude Code community.
+
+The Guardian intercepts the `PreCompact` hook, extracts important decisions, and saves them before Claude forgets.
+
+```
+[Guardian] Anti-Compaction Guardian activated...
+   Analyzing session...
+   4 sections saved to .claude/session-memory.md
+   Context preserved!
+```
+
+At the next session, memory is restored automatically. **No more re-explaining everything.**
+
+---
+
+### Token Stats
 
 ```bash
 /optimizer stats
 
-  📝 47 prompts analysés
-  ✅ 38 optimisés  (81%)  ████████████████░░░░
-  💰 2,350 tokens économisés  (−29%)
-  💵 Coût évité : ~$0.0019
+  Prompts analyzed  : 47
+  Optimized         : 38  (81%)  ################----
+  Saved             : 2,350 tokens  (-29%)
+  Cost avoided      : ~$0.0019
 ```
 
 ---
 
 ## Installation
 
-**Prérequis :** Claude Code v2.0+, Python 3.8+, `ANTHROPIC_API_KEY` définie.
+**Prerequisites:** Claude Code v2.0+, Python 3.8+, `ANTHROPIC_API_KEY` set.
 
 ```bash
-git clone https://github.com/ton-pseudo/claude-prompt-optimizer
+git clone https://github.com/Hocine-Bourouih/claude-prompt-optimizer
 cd claude-prompt-optimizer
 chmod +x install.sh && ./install.sh
 ```
 
-Redémarre Claude Code. C'est tout.
+Restart Claude Code. That's it.
 
 ---
 
-## Utilisation
+## Usage
 
-Le plugin tourne en arrière-plan. Tu n'as rien à faire sauf choisir quand il propose.
+The plugin runs in the background. You don't have to do anything except choose when it proposes.
 
-### Bypasser
+### Bypass Prefixes
 
-| Préfixe | Effet |
+| Prefix | Effect |
 |---|---|
-| `/` | Commandes slash — toujours ignorées |
-| `*` | Envoyer sans optimisation |
-| `#` | Mémorisation |
-| `!` | Envoi immédiat |
+| `/` | Slash commands -- always ignored |
+| `*` | Send without optimization |
+| `#` | Memorization |
+| `!` | Immediate send |
 
-### Commandes
+### Commands
 
 ```bash
-/optimizer stats    # Dashboard tokens
-/optimizer off      # Désactiver ce projet
-/optimizer on       # Réactiver
-/optimizer config   # Voir/créer la config
-/optimizer reset    # Remettre les stats à zéro
+/optimizer stats    # Token dashboard
+/optimizer off      # Disable for this project
+/optimizer on       # Re-enable
+/optimizer config   # View/create config
+/optimizer reset    # Reset stats to zero
 ```
 
 ---
 
 ## Configuration
 
-Fichier `.claude/prompt-optimizer.json` dans ton projet :
+File `.claude/prompt-optimizer.json` in your project:
 
 ```json
 {
@@ -162,18 +163,33 @@ Fichier `.claude/prompt-optimizer.json` dans ton projet :
 
 ---
 
+## Security
+
+This plugin follows security best practices:
+
+- **Path validation**: All file paths are validated to prevent directory traversal attacks
+- **Input size limits**: stdin reads are capped at 1 MB to prevent memory exhaustion
+- **File permissions**: Sensitive files (stats, memory, DNA cache) are created with `0600` permissions (owner-only)
+- **API key validation**: Basic format validation before making API calls
+- **Config allowlist**: Only known configuration keys are accepted
+- **Transcript validation**: Transcript paths are restricted to project, `~/.claude/`, or temp directories
+- **Prompt truncation**: Prompts are truncated to 10KB before API calls to prevent abuse
+- **Graceful degradation**: All errors fail silently -- never blocks your workflow
+
+---
+
 ## Architecture
 
 ```
 claude-prompt-optimizer/
 ├── hooks/
-│   ├── optimize_prompt.py      # UserPromptSubmit — optimise + confirme
-│   ├── prompt_dna.py           # SessionStart — scanne le projet
-│   ├── session_start.py        # SessionStart — restaure la mémoire
-│   ├── compaction_guardian.py  # PreCompact — sauvegarde avant oubli
+│   ├── optimize_prompt.py      # UserPromptSubmit -- optimize + confirm
+│   ├── prompt_dna.py           # SessionStart -- scan the project
+│   ├── session_start.py        # SessionStart -- restore memory
+│   ├── compaction_guardian.py   # PreCompact -- save before forgetting
 │   └── show_stats.py           # /optimizer stats
-├── tests/                      # 93 tests — 100% passing
-├── .claude-plugin/             # Manifest + hooks déclarés
+├── tests/                      # 92 tests -- 100% passing
+├── .claude-plugin/             # Manifest + declared hooks
 ├── skills/                     # Skill + slash commands
 └── install.sh
 ```
@@ -184,51 +200,51 @@ claude-prompt-optimizer/
 
 ```bash
 python3 tests/run_tests.py
-# ✅ 93 passés en 4.59s
+# 92 passed
 ```
 
-Couvre : config, bypass, stats, DNA, cache, API mock (rate limit / timeout / auth error), compaction, restauration mémoire, end-to-end.
+Covers: config, bypass, stats, DNA, cache, API mock (rate limit / timeout / auth error), compaction, memory restoration, end-to-end.
 
 ---
 
 ## FAQ
 
-**Est-ce que ça coûte des tokens ?**
-~200–400 tokens par optimisation (Claude Haiku). Largement compensé par la réduction des allers-retours.
+**Does this cost tokens?**
+~200-400 tokens per optimization (Claude Haiku). Easily offset by reducing round-trips.
 
-**Si l'API est indisponible ?**
-Timeout configurable. En cas d'échec, le prompt original passe sans blocage.
+**What if the API is unavailable?**
+Configurable timeout. On failure, the original prompt passes through without blocking.
 
-**Les fichiers `.claude/` vont dans git ?**
-Non, ils sont dans le `.gitignore`.
+**Do `.claude/` files go into git?**
+No, they're in `.gitignore`.
 
-**Ça marche sur Windows ?**
-Oui, avec Python 3.8+ et Claude Code.
-
----
-
-## Contribuer
-
-PRs bienvenues. Roadmap :
-
-- [ ] Templates par type de tâche (debug / feature / refactor / tests)
-- [ ] Mode `--explain` : afficher pourquoi chaque règle a été appliquée
-- [ ] Support multilingue (EN/FR/ES/DE)
-- [ ] Export stats CSV
-
-Voir [CONTRIBUTING.md](CONTRIBUTING.md).
+**Does it work on Windows?**
+Yes, with Python 3.8+ and Claude Code.
 
 ---
 
-## Licence
+## Contributing
 
-MIT — fais-en ce que tu veux.
+PRs welcome. Roadmap:
+
+- [ ] Templates by task type (debug / feature / refactor / tests)
+- [ ] `--explain` mode: show why each rule was applied
+- [ ] Multilingual support (EN/FR/ES/DE)
+- [ ] CSV stats export
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+---
+
+## License
+
+MIT -- do whatever you want with it.
 
 ---
 
 <div align="center">
 
-Fait par des devs frustrés de brûler leurs tokens.
-**Star ⭐ si ça t'a aidé.**
+Built by devs tired of burning their tokens.
+**Star if it helped you.**
 
 </div>

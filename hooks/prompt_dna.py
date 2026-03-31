@@ -1,24 +1,21 @@
 #!/usr/bin/env python3
 """
-Prompt DNA — Project Intelligence
-Scanne le projet une fois par session pour construire un profil
-qui personnalise chaque prompt avec le vrai contexte du codebase.
+Prompt DNA -- Project Intelligence
+Scans the project once per session to build a profile
+that personalizes every prompt with real codebase context.
 """
 
 import json
 import sys
 import os
 import subprocess
-import urllib.request
 from pathlib import Path
 
 # ──────────────────────────────────────────────
 # CONFIG
 # ──────────────────────────────────────────────
 DNA_CACHE_FILE = ".claude/prompt-dna.json"
-MODEL = "claude-haiku-4-5-20251001"
-MAX_TOKENS = 800
-SESSION_DNA_KEY = "CLAUDE_OPTIMIZER_DNA_LOADED"  # var env pour éviter de re-scanner
+MAX_STDIN_BYTES = 1024 * 1024  # 1 MB
 
 ANSI = {
     "reset": "\033[0m", "bold": "\033[1m", "dim": "\033[2m",
@@ -26,10 +23,32 @@ ANSI = {
 }
 
 
-def color(text: str, *codes: str) -> str:
+def color(text, *codes):
     if not sys.stderr.isatty():
         return text
     return "".join(ANSI[c] for c in codes) + text + ANSI["reset"]
+
+
+def _validate_cwd(cwd):
+    """Validate that cwd is a real, existing directory."""
+    try:
+        p = Path(cwd).resolve()
+        if p.is_dir():
+            return str(p)
+    except (ValueError, OSError):
+        pass
+    return None
+
+
+def _write_file_secure(path, content, encoding="utf-8"):
+    """Write a file with restrictive permissions (owner-only read/write)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding=encoding)
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
 
 
 # ──────────────────────────────────────────────
@@ -37,7 +56,7 @@ def color(text: str, *codes: str) -> str:
 # ──────────────────────────────────────────────
 
 def scan_tech_stack(cwd):
-    """Détecte la stack technique du projet."""
+    """Detect the project's tech stack."""
     stack = {}
     p = Path(cwd)
 
@@ -45,25 +64,33 @@ def scan_tech_stack(cwd):
     pkg = p / "package.json"
     if pkg.exists():
         try:
-            data = json.loads(pkg.read_text())
-            deps = {**data.get("dependencies", {}), **data.get("devDependencies", {})}
+            data = json.loads(pkg.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                return stack
+            deps = {}
+            for dep_key in ("dependencies", "devDependencies"):
+                dep_val = data.get(dep_key, {})
+                if isinstance(dep_val, dict):
+                    deps.update(dep_val)
             stack["runtime"] = "Node.js"
             stack["language"] = "TypeScript" if (p / "tsconfig.json").exists() else "JavaScript"
             frameworks = []
-            if "next" in deps:
-                frameworks.append(f"Next.js {deps['next'].lstrip('^~')}")
-            if "react" in deps:
-                frameworks.append(f"React {deps['react'].lstrip('^~')}")
-            if "vue" in deps:
-                frameworks.append(f"Vue {deps['vue'].lstrip('^~')}")
-            if "express" in deps:
-                frameworks.append("Express")
-            if "fastify" in deps:
-                frameworks.append("Fastify")
-            if "tailwindcss" in deps:
-                frameworks.append("Tailwind CSS")
-            if "prisma" in deps:
-                frameworks.append("Prisma ORM")
+            framework_map = {
+                "next": "Next.js",
+                "react": "React",
+                "vue": "Vue",
+                "express": "Express",
+                "fastify": "Fastify",
+                "tailwindcss": "Tailwind CSS",
+                "prisma": "Prisma ORM",
+            }
+            for dep_name, display_name in framework_map.items():
+                if dep_name in deps:
+                    version = deps[dep_name].lstrip("^~")
+                    if dep_name in ("next", "react", "vue"):
+                        frameworks.append("{} {}".format(display_name, version))
+                    else:
+                        frameworks.append(display_name)
             if frameworks:
                 stack["frameworks"] = frameworks
             # Test framework
@@ -77,64 +104,70 @@ def scan_tech_stack(cwd):
     # Python
     for pyfile in ["pyproject.toml", "requirements.txt", "setup.py"]:
         if (p / pyfile).exists():
-            stack["runtime"] = "Python"
-            stack["language"] = "Python"
+            stack.setdefault("runtime", "Python")
+            stack.setdefault("language", "Python")
             break
 
     # Go
     if (p / "go.mod").exists():
-        stack["runtime"] = "Go"
-        stack["language"] = "Go"
+        stack.setdefault("runtime", "Go")
+        stack.setdefault("language", "Go")
 
     # Rust
     if (p / "Cargo.toml").exists():
-        stack["runtime"] = "Rust"
-        stack["language"] = "Rust"
+        stack.setdefault("runtime", "Rust")
+        stack.setdefault("language", "Rust")
 
     return stack
 
 
 def scan_conventions(cwd):
-    """Extrait les conventions de code du projet."""
+    """Extract project code conventions."""
     conventions = {}
     p = Path(cwd)
 
     # ESLint
-    for f in [".eslintrc.js", ".eslintrc.json", ".eslintrc.yml", "eslint.config.js", "eslint.config.mjs"]:
+    eslint_files = [".eslintrc.js", ".eslintrc.json", ".eslintrc.yml", "eslint.config.js", "eslint.config.mjs"]
+    for f in eslint_files:
         if (p / f).exists():
             conventions["linter"] = "ESLint"
             break
 
     # Prettier
-    for f in [".prettierrc", ".prettierrc.json", "prettier.config.js"]:
+    prettier_files = [".prettierrc", ".prettierrc.json", "prettier.config.js"]
+    for f in prettier_files:
         if (p / f).exists():
             conventions["formatter"] = "Prettier"
             try:
-                cfg = json.loads((p / f).read_text()) if f.endswith(".json") else {}
-                if cfg.get("singleQuote"):
-                    conventions["quotes"] = "single"
-                if cfg.get("semi") is False:
-                    conventions["semicolons"] = False
-                if cfg.get("tabWidth"):
-                    conventions["indent"] = cfg["tabWidth"]
+                if f.endswith(".json"):
+                    cfg = json.loads((p / f).read_text(encoding="utf-8"))
+                    if isinstance(cfg, dict):
+                        if cfg.get("singleQuote"):
+                            conventions["quotes"] = "single"
+                        if cfg.get("semi") is False:
+                            conventions["semicolons"] = False
+                        if cfg.get("tabWidth"):
+                            conventions["indent"] = cfg["tabWidth"]
             except Exception:
                 pass
             break
 
-    # CLAUDE.md
+    # CLAUDE.md -- read limited preview, no sensitive data
     claude_md = p / "CLAUDE.md"
     if claude_md.exists():
-        content = claude_md.read_text()[:1000]
-        conventions["claude_md_preview"] = content
+        try:
+            content = claude_md.read_text(encoding="utf-8")[:1000]
+            conventions["claude_md_preview"] = content
+        except Exception:
+            pass
 
     return conventions
 
 
 def scan_git_context(cwd):
-    """Récupère le contexte git récent."""
+    """Get recent git context."""
     git = {}
     try:
-        # Branche courante
         result = subprocess.run(
             ["git", "branch", "--show-current"],
             cwd=cwd, capture_output=True, text=True, timeout=5
@@ -142,7 +175,6 @@ def scan_git_context(cwd):
         if result.returncode == 0:
             git["branch"] = result.stdout.strip()
 
-        # 5 derniers commits (messages seulement)
         result = subprocess.run(
             ["git", "log", "--oneline", "-5"],
             cwd=cwd, capture_output=True, text=True, timeout=5
@@ -150,7 +182,6 @@ def scan_git_context(cwd):
         if result.returncode == 0:
             git["recent_commits"] = result.stdout.strip().split("\n")
 
-        # Fichiers modifiés
         result = subprocess.run(
             ["git", "diff", "--name-only", "HEAD"],
             cwd=cwd, capture_output=True, text=True, timeout=5
@@ -164,7 +195,7 @@ def scan_git_context(cwd):
 
 
 def scan_project_structure(cwd):
-    """Identifie les dossiers principaux du projet."""
+    """Identify main project directories."""
     important_dirs = []
     p = Path(cwd)
     for d in ["src", "app", "pages", "components", "lib", "utils", "api", "server", "client"]:
@@ -174,16 +205,16 @@ def scan_project_structure(cwd):
 
 
 def build_dna_summary(stack, conventions, git, dirs):
-    """Construit un résumé compact du DNA du projet."""
+    """Build a compact summary of the project DNA."""
     parts = []
 
     if stack.get("language"):
         lang = stack["language"]
         frameworks = ", ".join(stack.get("frameworks", []))
-        parts.append(f"Stack: {lang}" + (f" + {frameworks}" if frameworks else ""))
+        parts.append("Stack: {}".format(lang) + (" + {}".format(frameworks) if frameworks else ""))
 
     if stack.get("test_framework"):
-        parts.append(f"Tests: {stack['test_framework']}")
+        parts.append("Tests: {}".format(stack["test_framework"]))
 
     if conventions.get("linter") or conventions.get("formatter"):
         tools = []
@@ -191,33 +222,32 @@ def build_dna_summary(stack, conventions, git, dirs):
             tools.append(conventions["linter"])
         if conventions.get("formatter"):
             tools.append(conventions["formatter"])
-        parts.append(f"Outils: {', '.join(tools)}")
+        parts.append("Tools: {}".format(", ".join(tools)))
 
     if conventions.get("quotes"):
-        parts.append(f"Quotes: {conventions['quotes']}")
+        parts.append("Quotes: {}".format(conventions["quotes"]))
 
     if git.get("branch"):
-        parts.append(f"Branche: {git['branch']}")
+        parts.append("Branch: {}".format(git["branch"]))
 
     if git.get("modified_files"):
         files = ", ".join(git["modified_files"][:3])
-        parts.append(f"Fichiers en cours: {files}")
+        parts.append("Modified: {}".format(files))
 
     if dirs:
-        parts.append(f"Structure: /{', /'.join(dirs[:4])}")
+        parts.append("Structure: /{}".format(", /".join(dirs[:4])))
 
     return " | ".join(parts)
 
 
 def save_dna(dna, cwd):
-    """Sauvegarde le DNA dans le cache."""
+    """Save DNA to cache file."""
     cache_path = Path(cwd) / DNA_CACHE_FILE
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
-    cache_path.write_text(json.dumps(dna, indent=2, ensure_ascii=False))
+    _write_file_secure(cache_path, json.dumps(dna, indent=2, ensure_ascii=False))
 
 
 def load_dna(cwd):
-    """Charge le DNA depuis le cache si récent (< 30 min)."""
+    """Load DNA from cache if recent (< 30 min)."""
     import time
     cache_path = Path(cwd) / DNA_CACHE_FILE
     if not cache_path.exists():
@@ -226,31 +256,35 @@ def load_dna(cwd):
     if age > 1800:  # 30 minutes
         return None
     try:
-        return json.loads(cache_path.read_text())
+        data = json.loads(cache_path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return data
+        return None
     except Exception:
         return None
 
 
 def main():
-    raw = sys.stdin.read()
+    raw = sys.stdin.read(MAX_STDIN_BYTES)
     try:
         data = json.loads(raw)
     except json.JSONDecodeError:
         sys.exit(0)
 
-    cwd = data.get("cwd", os.getcwd())
-
-    # Déjà scanné cette session ? (via cache fichier < 30 min)
-    cached = load_dna(cwd)
-    if cached:
-        # Juste retourner le DNA silencieusement
-        summary = cached.get("summary", "")
-        if summary:
-            print(f"[PROJECT DNA] Contexte du projet : {summary}")
+    cwd = _validate_cwd(data.get("cwd", os.getcwd()))
+    if not cwd:
         sys.exit(0)
 
-    # Premier scan de la session
-    print(color("\n🧬 Prompt DNA — Scan du projet...", "bold", "cyan"), file=sys.stderr)
+    # Already scanned this session? (via file cache < 30 min)
+    cached = load_dna(cwd)
+    if cached:
+        summary = cached.get("summary", "")
+        if summary:
+            print("[PROJECT DNA] Project context: {}".format(summary))
+        sys.exit(0)
+
+    # First scan of the session
+    print(color("\n[DNA] Scanning project...", "bold", "cyan"), file=sys.stderr)
 
     stack = scan_tech_stack(cwd)
     conventions = scan_conventions(cwd)
@@ -269,22 +303,22 @@ def main():
 
     save_dna(dna, cwd)
 
-    # Afficher ce qui a été détecté
+    # Display what was detected
     detected = []
     if stack.get("language"):
         detected.append(stack["language"])
     if stack.get("frameworks"):
         detected.extend(stack["frameworks"][:2])
     if git.get("branch"):
-        detected.append(f"branche {git['branch']}")
+        detected.append("branch {}".format(git["branch"]))
 
     if detected:
-        print(color(f"   🔍 Détecté : {', '.join(detected)}", "dim"), file=sys.stderr)
-    print(color("   ✅ DNA prêt — chaque prompt sera personnalisé.\n", "green"), file=sys.stderr)
+        print(color("   Detected: {}".format(", ".join(detected)), "dim"), file=sys.stderr)
+    print(color("   DNA ready -- every prompt will be personalized.\n", "green"), file=sys.stderr)
 
-    # Injecter dans le contexte Claude
+    # Inject into Claude context
     if summary:
-        print(f"[PROJECT DNA] Contexte du projet pour personnaliser tes réponses : {summary}")
+        print("[PROJECT DNA] Project context to personalize your responses: {}".format(summary))
 
 
 if __name__ == "__main__":

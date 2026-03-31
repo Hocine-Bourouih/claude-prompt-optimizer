@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Tests pour hooks/prompt_dna.py
-Compatible Windows / macOS / Linux
+Tests for hooks/prompt_dna.py
+Compatible with Windows / macOS / Linux
 """
 
 import json
@@ -105,7 +105,7 @@ class TestScanConventions(unittest.TestCase):
         self.assertEqual(conv["indent"], 2)
 
     def test_detects_claude_md(self):
-        d = self._make_project({"CLAUDE.md": "# Projet\nUtilise TypeScript strict."})
+        d = self._make_project({"CLAUDE.md": "# Project\nUse TypeScript strict."})
         conv = dna.scan_conventions(d)
         self.assertIn("claude_md_preview", conv)
         self.assertIn("TypeScript", conv["claude_md_preview"])
@@ -221,6 +221,18 @@ class TestScanGitContext(unittest.TestCase):
             self.assertIsInstance(result, dict)
 
 
+class TestValidateCwd(unittest.TestCase):
+
+    def test_rejects_nonexistent_path(self):
+        result = dna._validate_cwd("/nonexistent/path/xyz")
+        self.assertIsNone(result)
+
+    def test_accepts_real_directory(self):
+        with tempfile.TemporaryDirectory() as d:
+            result = dna._validate_cwd(d)
+            self.assertIsNotNone(result)
+
+
 class TestHookEndToEnd(unittest.TestCase):
 
     def _run(self, cwd):
@@ -254,9 +266,9 @@ class TestHookEndToEnd(unittest.TestCase):
             pkg = Path(d) / "package.json"
             pkg.write_text(json.dumps({"dependencies": {"next": "^14.0.0"}}), encoding="utf-8")
             (Path(d) / "tsconfig.json").write_text("{}", encoding="utf-8")
-            self._run(d)  # Premier run → crée le cache
-            result = self._run(d)  # Deuxième run → utilise le cache
-            self.assertNotIn("Scan du projet", result.stderr)
+            self._run(d)  # First run -> creates cache
+            result = self._run(d)  # Second run -> uses cache
+            self.assertNotIn("Scanning project", result.stderr)
 
 
 if __name__ == "__main__":

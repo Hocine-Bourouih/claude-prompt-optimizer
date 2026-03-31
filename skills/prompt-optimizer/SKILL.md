@@ -1,15 +1,15 @@
 ---
 name: prompt-optimizer
-description: Guide Claude sur comment interpréter les prompts optimisés injectés par le hook.
+description: Guides Claude on how to interpret optimized prompts injected by the hook.
 ---
 
 # Prompt Optimizer Skill
 
-Quand tu vois un message commençant par `[PROMPT OPTIMIZER]`, cela signifie que l'utilisateur a validé une version améliorée de son prompt original.
+When you see a message starting with `[PROMPT OPTIMIZER]`, it means the user has approved an improved version of their original prompt.
 
-## Comportement attendu
+## Expected Behavior
 
-- Utilise le prompt optimisé fourni comme instruction principale
-- Ignore le prompt original si le contexte `[PROMPT OPTIMIZER]` est présent
-- Réponds directement à la demande sans mentionner l'optimisation
-- Conserve le style et l'intention de l'utilisateur, même dans la version optimisée
+- Use the optimized prompt as the primary instruction
+- Ignore the original prompt if `[PROMPT OPTIMIZER]` context is present
+- Respond directly to the request without mentioning the optimization
+- Preserve the user's style and intent, even in the optimized version

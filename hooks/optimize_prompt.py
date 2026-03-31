@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-claude-prompt-optimizer — hook UserPromptSubmit
-Intercepte les prompts, propose une version optimisée,
-affiche le diff tokens, demande confirmation.
-Compatible Python 3.8+
+claude-prompt-optimizer -- UserPromptSubmit hook
+Intercepts prompts, proposes an optimized version,
+shows a token diff, and asks for confirmation.
+Compatible with Python 3.8+
 """
 
 import json
@@ -28,29 +28,32 @@ DEFAULT_CONFIG = {
 }
 
 CONFIG_FILE = ".claude/prompt-optimizer.json"
-STATS_FILE  = ".claude/optimizer-stats.json"
+STATS_FILE = ".claude/optimizer-stats.json"
+
+# Maximum bytes we'll read from stdin to prevent memory exhaustion
+MAX_STDIN_BYTES = 1024 * 1024  # 1 MB
 
 ANSI = {
-    "reset":  "\033[0m", "bold":  "\033[1m", "dim":   "\033[2m",
-    "green":  "\033[32m", "yellow": "\033[33m", "cyan": "\033[36m",
-    "red":    "\033[31m", "blue":  "\033[34m",
+    "reset": "\033[0m", "bold": "\033[1m", "dim": "\033[2m",
+    "green": "\033[32m", "yellow": "\033[33m", "cyan": "\033[36m",
+    "red": "\033[31m", "blue": "\033[34m",
 }
 
-OPTIMIZER_SYSTEM_BASE = """Tu es un expert en prompt engineering pour Claude Code.
-Ton rôle : réécrire le prompt de l'utilisateur pour qu'il soit plus efficace et consomme moins de tokens.
+OPTIMIZER_SYSTEM_BASE = """You are an expert prompt engineer for Claude Code.
+Your role: rewrite the user's prompt to make it more effective and consume fewer tokens.
 
-Règles d'optimisation :
-1. Supprimer les politesses inutiles ("s'il te plaît", "merci", "pourrais-tu")
-2. Supprimer les répétitions et redondances
-3. Ajouter un rôle si pertinent ("En tant que senior dev...")
-4. Structurer avec XML tags si le prompt est complexe (<task>, <context>, <constraints>)
-5. Préciser le format de sortie attendu si absent
-6. Remplacer les descriptions vagues par des termes techniques précis
-7. Inclure les contraintes importantes (langage, framework, style de code)
-8. Si le prompt est déjà très bon, retourne-le tel quel
+Optimization rules:
+1. Remove unnecessary pleasantries ("please", "thank you", "could you")
+2. Remove repetitions and redundancies
+3. Add a role if relevant ("As a senior developer...")
+4. Structure with XML tags if the prompt is complex (<task>, <context>, <constraints>)
+5. Specify the expected output format if missing
+6. Replace vague descriptions with precise technical terms
+7. Include important constraints (language, framework, coding style)
+8. If the prompt is already very good, return it as-is
 {dna_section}
-Réponds UNIQUEMENT avec le prompt optimisé, sans explication, sans guillemets, sans préambule.
-Ne commence pas par "Voici" ou "Le prompt optimisé est"."""
+Respond ONLY with the optimized prompt, no explanation, no quotes, no preamble.
+Do not start with "Here is" or "The optimized prompt is"."""
 
 
 # ──────────────────────────────────────────────
@@ -67,21 +70,61 @@ def count_tokens_approx(text):
     return max(1, len(text) // 4)
 
 
+def _safe_resolve_path(base, relative):
+    """Resolve a path safely, ensuring it stays within the base directory.
+    Returns None if the path escapes the base directory (path traversal)."""
+    try:
+        base_resolved = Path(base).resolve()
+        target = (base_resolved / relative).resolve()
+        # Ensure the resolved path is within the base directory
+        if not str(target).startswith(str(base_resolved)):
+            return None
+        return target
+    except (ValueError, OSError):
+        return None
+
+
+def _validate_cwd(cwd):
+    """Validate that cwd is a real, existing directory."""
+    try:
+        p = Path(cwd).resolve()
+        if p.is_dir():
+            return str(p)
+    except (ValueError, OSError):
+        pass
+    return None
+
+
+def _write_file_secure(path, content, encoding="utf-8"):
+    """Write a file with restrictive permissions (owner-only read/write)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding=encoding)
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass  # Windows may not support chmod
+
+
 def load_config(cwd):
     cfg = dict(DEFAULT_CONFIG)
-    config_path = Path(cwd) / CONFIG_FILE
-    if config_path.exists():
+    config_path = _safe_resolve_path(cwd, CONFIG_FILE)
+    if config_path and config_path.exists():
         try:
             user_cfg = json.loads(config_path.read_text(encoding="utf-8"))
-            cfg.update(user_cfg)
+            if isinstance(user_cfg, dict):
+                # Only allow known config keys to prevent injection
+                for key in DEFAULT_CONFIG:
+                    if key in user_cfg:
+                        cfg[key] = user_cfg[key]
         except Exception:
             pass
     return cfg
 
 
 def load_project_dna(cwd):
-    cache_path = Path(cwd) / ".claude/prompt-dna.json"
-    if not cache_path.exists():
+    cache_path = _safe_resolve_path(cwd, ".claude/prompt-dna.json")
+    if not cache_path or not cache_path.exists():
         return ""
     if time.time() - cache_path.stat().st_mtime > 1800:
         return ""
@@ -89,10 +132,12 @@ def load_project_dna(cwd):
         dna = json.loads(cache_path.read_text(encoding="utf-8"))
         summary = dna.get("summary", "")
         if summary:
+            # Truncate summary to prevent prompt injection via overly long DNA
+            summary = summary[:500]
             return (
-                "\n9. IMPORTANT — Personnalisation projet :\n"
-                "Contexte : " + summary + "\n"
-                "Utilise ce contexte pour rendre le prompt précis et spécifique."
+                "\n9. IMPORTANT -- Project personalization:\n"
+                "Context: " + summary + "\n"
+                "Use this context to make the prompt precise and specific."
             )
     except Exception:
         pass
@@ -108,10 +153,12 @@ def get_system_prompt(cwd):
 # ──────────────────────────────────────────────
 
 def load_stats(cwd):
-    stats_path = Path(cwd) / STATS_FILE
-    if stats_path.exists():
+    stats_path = _safe_resolve_path(cwd, STATS_FILE)
+    if stats_path and stats_path.exists():
         try:
-            return json.loads(stats_path.read_text(encoding="utf-8"))
+            data = json.loads(stats_path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
         except Exception:
             pass
     return {
@@ -124,12 +171,10 @@ def load_stats(cwd):
 
 
 def save_stats(cwd, stats):
-    stats_path = Path(cwd) / STATS_FILE
-    stats_path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        stats_path.write_text(json.dumps(stats, indent=2), encoding="utf-8")
-    except Exception:
-        pass
+    stats_path = _safe_resolve_path(cwd, STATS_FILE)
+    if not stats_path:
+        return
+    _write_file_secure(stats_path, json.dumps(stats, indent=2))
 
 
 def record_stat(cwd, used_optimized, tok_before, tok_after):
@@ -149,16 +194,31 @@ def record_stat(cwd, used_optimized, tok_before, tok_after):
 # API
 # ──────────────────────────────────────────────
 
+def _validate_api_key(key):
+    """Basic validation of API key format."""
+    if not key or not isinstance(key, str):
+        return False
+    # Anthropic keys start with sk-ant-
+    if not key.startswith("sk-ant-"):
+        return False
+    if len(key) < 20:
+        return False
+    return True
+
+
 def call_api(prompt, cwd, model, timeout):
-    api_key = os.environ.get("ANTHROPIC_API_KEY")
-    if not api_key:
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    if not _validate_api_key(api_key):
         return None
+
+    # Truncate excessively long prompts to avoid API abuse
+    prompt_to_send = prompt[:10000]
 
     payload = json.dumps({
         "model": model,
         "max_tokens": 1024,
         "system": get_system_prompt(cwd),
-        "messages": [{"role": "user", "content": "Optimise ce prompt :\n\n" + prompt}],
+        "messages": [{"role": "user", "content": "Optimize this prompt:\n\n" + prompt_to_send}],
     }).encode("utf-8")
 
     req = urllib.request.Request(
@@ -178,9 +238,9 @@ def call_api(prompt, cwd, model, timeout):
             return body["content"][0]["text"].strip()
     except urllib.error.HTTPError as e:
         if e.code == 429:
-            print(color("\n  ⚠️  Rate limit API atteint — prompt original conservé.\n", "yellow"), file=sys.stderr)
+            print(color("\n  [!] API rate limit reached -- original prompt kept.\n", "yellow"), file=sys.stderr)
         elif e.code in (401, 403):
-            print(color("\n  ⚠️  Clé API invalide — vérifie ANTHROPIC_API_KEY.\n", "red"), file=sys.stderr)
+            print(color("\n  [!] Invalid API key -- check ANTHROPIC_API_KEY.\n", "red"), file=sys.stderr)
     except Exception:
         pass
     return None
@@ -192,38 +252,38 @@ def call_api(prompt, cwd, model, timeout):
 
 def show_diff(original, optimized):
     tok_before = count_tokens_approx(original)
-    tok_after  = count_tokens_approx(optimized)
-    saved      = tok_before - tok_after
-    pct        = int((saved / tok_before) * 100) if tok_before > 0 else 0
+    tok_after = count_tokens_approx(optimized)
+    saved = tok_before - tok_after
+    pct = int((saved / tok_before) * 100) if tok_before > 0 else 0
 
     def preview(text, max_len=120):
         text = text.replace("\n", " ")
-        return text if len(text) <= max_len else text[:max_len] + "…"
+        return text if len(text) <= max_len else text[:max_len] + "..."
 
-    sep = "─" * 62
+    sep = "-" * 62
     print(color("\n" + sep, "dim"), file=sys.stderr)
-    print(color("  ⚡ PROMPT OPTIMIZER", "bold", "cyan"), file=sys.stderr)
+    print(color("  PROMPT OPTIMIZER", "bold", "cyan"), file=sys.stderr)
     print(color(sep, "dim"), file=sys.stderr)
-    print(color("\n  ● Original  : ", "yellow") + color(preview(original), "dim"), file=sys.stderr)
-    print(color("  ● Optimisé  : ", "green") + preview(optimized), file=sys.stderr)
+    print(color("\n  Original  : ", "yellow") + color(preview(original), "dim"), file=sys.stderr)
+    print(color("  Optimized : ", "green") + preview(optimized), file=sys.stderr)
 
     if saved > 0:
-        delta = color("  (−{} tokens, −{}%)".format(saved, pct), "green", "bold")
+        delta = color("  (-{} tokens, -{}%)".format(saved, pct), "green", "bold")
     elif saved < 0:
-        delta = color("  (+{} tokens, contexte enrichi)".format(abs(saved)), "blue")
+        delta = color("  (+{} tokens, enriched context)".format(abs(saved)), "blue")
     else:
-        delta = color("  (longueur équivalente)", "dim")
+        delta = color("  (equivalent length)", "dim")
 
-    print(color("\n  📊 {} → {} tokens".format(tok_before, tok_after), "dim") + delta, file=sys.stderr)
+    print(color("\n  {} -> {} tokens".format(tok_before, tok_after), "dim") + delta, file=sys.stderr)
     print(color(sep + "\n", "dim"), file=sys.stderr)
 
 
 def ask_choice(auto_apply):
     if auto_apply:
-        print(color("  ⚡ Auto-apply activé — envoi automatique.\n", "dim"), file=sys.stderr)
+        print(color("  Auto-apply enabled -- sending automatically.\n", "dim"), file=sys.stderr)
         return "use"
 
-    prompt_str = color("  [↵ Entrée] Utiliser  [s] Garder  [e] Éditer  → ", "bold")
+    prompt_str = color("  [Enter] Use  [s] Skip  [e] Edit  -> ", "bold")
     try:
         raw = input(prompt_str).strip().lower()
     except (EOFError, KeyboardInterrupt):
@@ -231,13 +291,13 @@ def ask_choice(auto_apply):
 
     if raw in ("", "u", "use", "o", "oui", "y", "yes"):
         return "use"
-    if raw in ("e", "edit", "éditer", "editer"):
+    if raw in ("e", "edit"):
         return "edit"
     return "skip"
 
 
 def get_edited_prompt():
-    print(color("\n  ✏️  Ton prompt (ligne vide pour valider) :\n", "bold", "cyan"), file=sys.stderr)
+    print(color("\n  Your prompt (empty line to confirm):\n", "bold", "cyan"), file=sys.stderr)
     lines = []
     try:
         while True:
@@ -255,15 +315,19 @@ def get_edited_prompt():
 # ──────────────────────────────────────────────
 
 def main():
-    raw = sys.stdin.read()
+    raw = sys.stdin.read(MAX_STDIN_BYTES)
     try:
-        data     = json.loads(raw)
+        data = json.loads(raw)
         original = data.get("prompt", "").strip()
-        cwd      = data.get("cwd", os.getcwd())
+        cwd_raw = data.get("cwd", os.getcwd())
     except (json.JSONDecodeError, AttributeError):
         sys.exit(0)
 
-    cfg      = load_config(cwd)
+    cwd = _validate_cwd(cwd_raw)
+    if not cwd:
+        sys.exit(0)
+
+    cfg = load_config(cwd)
     prefixes = tuple(cfg["bypass_prefixes"])
 
     if not cfg["enabled"]:
@@ -282,25 +346,25 @@ def main():
     choice = ask_choice(cfg["auto_apply"])
 
     tok_before = count_tokens_approx(original)
-    tok_after  = count_tokens_approx(optimized)
+    tok_after = count_tokens_approx(optimized)
 
     if choice == "use":
         record_stat(cwd, True, tok_before, tok_after)
-        print("[PROMPT OPTIMIZER] Utilise ce prompt optimisé à la place de l'original :\n\n" + optimized)
-        print(color("  ✅ Prompt optimisé envoyé !\n", "green", "bold"), file=sys.stderr)
+        print("[PROMPT OPTIMIZER] Use this optimized prompt instead of the original:\n\n" + optimized)
+        print(color("  [ok] Optimized prompt sent!\n", "green", "bold"), file=sys.stderr)
 
     elif choice == "edit":
         edited = get_edited_prompt()
         if edited:
             record_stat(cwd, True, tok_before, count_tokens_approx(edited))
-            print("[PROMPT OPTIMIZER] Utilise ce prompt personnalisé à la place de l'original :\n\n" + edited)
-            print(color("  ✅ Prompt personnalisé envoyé !\n", "green", "bold"), file=sys.stderr)
+            print("[PROMPT OPTIMIZER] Use this custom prompt instead of the original:\n\n" + edited)
+            print(color("  [ok] Custom prompt sent!\n", "green", "bold"), file=sys.stderr)
         else:
             sys.exit(0)
 
     else:
         record_stat(cwd, False, tok_before, tok_before)
-        print(color("  ↩️  Prompt original conservé.\n", "dim"), file=sys.stderr)
+        print(color("  Original prompt kept.\n", "dim"), file=sys.stderr)
         sys.exit(0)
 
 
